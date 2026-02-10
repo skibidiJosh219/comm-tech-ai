@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrickBreaker Fun Facts</title>
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+}
+
+#gameContainer {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 4 / 3;
+}
+
+canvas {
+    width: 100%;
+    height: 100%;
+    background: #1a1a2e;
+    border: 4px solid #fff;
+    border-radius: 10px;
+}
+
+.screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(26,26,46,.95);
+    color: #fff;
+    text-align: center;
+    padding: 40px;
+}
+
+.screen.active { display: flex; }
+
+h1 { font-size: 3rem; margin-bottom: 15px; }
+h2 { margin-bottom: 20px; color: #ccc; }
+
+.btn {
+    padding: 15px 40px;
+    font-size: 1.1rem;
+    border: none;
+    border-radius: 40px;
+    cursor: pointer;
+    margin: 10px;
+    color: #fff;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+}
+
+#stats, #powerupDisplay {
+    position: absolute;
+    top: 10px;
+    background: rgba(0,0,0,.5);
+    padding: 12px 16px;
+    border-radius: 10px;
+    color: #fff;
+    font-weight: bold;
+}
+
+#stats { left: 10px; }
+#powerupDisplay { right: 10px; }
+</style>
+</head>
+
+<body>
+<div id="gameContainer">
+<canvas id="gameCanvas" width="900" height="675"></canvas>
+
+<div id="stats">
+Score: <span id="scoreDisplay">0</span><br>
+Lives: <span id="livesDisplay">3</span><br>
+Stage: <span id="levelDisplay">1</span>
+</div>
+
+<div id="powerupDisplay">
+Active Powerups:<br>
+<span id="activeEffects">None</span>
+</div>
+
+<div id="titleScreen" class="screen active">
+<h1>🧱 BRICK BREAKER 🧱</h1>
+<h2>Fun Facts Edition</h2>
+<button class="btn" onclick="startGame()">START GAME</button>
+</div>
+
+<div id="funFactScreen" class="screen">
+<h2 id="funFactText"></h2>
+</div>
+
+<div id="winScreen" class="screen">
+<h1>🎉 YOU WIN! 🎉</h1>
+<button class="btn" onclick="restartGame()">PLAY AGAIN</button>
+</div>
+
+<div id="gameOverScreen" class="screen">
+<h1>💥 GAME OVER 💥</h1>
+<button class="btn" onclick="restartGame()">TRY AGAIN</button>
+</div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+canvas.style.pointerEvents = "auto";
+
+let score=0, lives=3, level=1;
+let gameState="title";
+
+const paddle={ x:400, y:640, w:120, h:15, normalW:120 };
+let balls=[], bricks=[];
+
+function createBall(frozen=true){
+    return { x:paddle.x+paddle.w/2, y:paddle.y-10, r:8, dx:4, dy:-4, frozen };
+}
+
+function createBricks(){
+    bricks=[];
+    for(let r=0;r<4;r++){
+        for(let c=0;c<6;c++){
+            bricks.push({ x:120+c*120, y:80+r*45, w:100, h:30, alive:true });
+        }
+    }
+}
+
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    bricks.forEach(b=>{
+        if(b.alive){
+            ctx.fillStyle="#4ECDC4";
+            ctx.fillRect(b.x,b.y,b.w,b.h);
+            ctx.strokeStyle="#fff";
+            ctx.strokeRect(b.x,b.y,b.w,b.h);
+        }
+    });
+
+    balls.forEach(b=>{
+        ctx.beginPath();
+        ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
+        ctx.fillStyle="#fff";
+        ctx.fill();
+    });
+
+    ctx.fillStyle="#667eea";
+    ctx.fillRect(paddle.x,paddle.y,paddle.w,paddle.h);
+}
+
+function update(){
+    if(gameState!=="playing") return;
+
+    balls.forEach((b,i)=>{
+        if(b.frozen){
+            b.x=paddle.x+paddle.w/2;
+            return;
+        }
+
+        b.x+=b.dx;
+        b.y+=b.dy;
+
+        if(b.x<b.r||b.x>canvas.width-b.r) b.dx*=-1;
+        if(b.y<b.r) b.dy*=-1;
+
+        if(b.y>canvas.height){
+            balls.splice(i,1);
+            lives--;
+            if(lives<=0){ gameOver(); }
+            else balls.push(createBall());
+        }
+
+        if(b.y+b.r>paddle.y && b.x>paddle.x && b.x<paddle.x+paddle.w){
+            b.dy=-Math.abs(b.dy);
+        }
+
+        bricks.forEach(br=>{
+            if(br.alive && b.x>br.x && b.x<br.x+br.w && b.y>br.y && b.y<br.y+br.h){
+                br.alive=false;
+                b.dy*=-1;
+                score+=10;
+                if(bricks.every(x=>!x.alive)) nextLevel();
+            }
+        });
+    });
+
+    scoreDisplay.textContent=score;
+    livesDisplay.textContent=lives;
+    levelDisplay.textContent=level;
+}
+
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+function startGame(){
+    titleScreen.classList.remove("active");
+    score=0; lives=3; level=1;
+    createBricks();
+    balls=[createBall()];
+    gameState="playing";
+}
+
+function nextLevel(){
+    level++;
+    createBricks();
+    balls=[createBall()];
+}
+
+function gameOver(){
+    gameState="gameOver";
+    gameOverScreen.classList.add("active");
+}
+
+function restartGame(){
+    gameOverScreen.classList.remove("active");
+    startGame();
+}
+
+canvas.addEventListener("mousemove", e=>{
+    const rect=canvas.getBoundingClientRect();
+    const scaleX=canvas.width/rect.width;
+    paddle.x=(e.clientX-rect.left)*scaleX-paddle.w/2;
+    paddle.x=Math.max(0,Math.min(canvas.width-paddle.w,paddle.x));
+});
+
+canvas.addEventListener("click",()=>{
+    if(balls[0] && balls[0].frozen) balls[0].frozen=false;
+});
+
+createBricks();
+loop();
+</script>
+</body>
+</html>
